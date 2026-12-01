@@ -1,0 +1,26 @@
+[build-system]
+requires = ["setuptools>=68.0", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "aurora-script-runner"
+version = "0.1.0"
+description = "Generic script execution skill service (runs scripts from S3 as subprocesses)"
+requires-python = ">=3.10"
+dependencies = [
+    "aurora-shared",
+    "fastapi>=0.115",
+    "uvicorn[standard]>=0.30",
+    "httpx>=0.27.0",
+    "minio>=7.2.0",
+    "pydantic>=2.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=7.0",
+]
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["script_runner*"]

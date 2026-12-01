@@ -1,0 +1,25 @@
+# Local compose overrides / secrets
+.env
+
+# Host data volumes (kept in-repo but never committed)
+*-data/
+garage-meta/
+tts-audio/
+tmp/
+dev/
+
+# Go build output
+**/bin/
+**/dist/
+
+# Python
+**/__pycache__/
+**/*.py[cod]
+**/.venv/
+**/.pytest_cache/
+**/*.egg-info/
+**/build/
+**/dist/
+
+# Tooling
+**/graphify-out/

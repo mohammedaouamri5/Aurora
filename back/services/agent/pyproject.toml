@@ -1,0 +1,45 @@
+[build-system]
+requires = ["setuptools>=68.0", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "aurora-agent"
+version = "0.1.0"
+description = "Aurora agentic service: FastAPI + LangChain action skills"
+requires-python = ">=3.10"
+dependencies = [
+    "aurora-shared",
+    "fastapi>=0.115",
+    "uvicorn[standard]>=0.30",
+    "pydantic>=2.0",
+    "langchain-core>=0.3",
+    "langchain>=0.3",
+    "langchain-ollama>=0.3",
+    "sqlalchemy>=2.0",
+    "psycopg[binary]>=3.1",
+    "grpcio>=1.60.0",
+    "httpx>=0.27.0",
+    "minio>=7.2.0",
+    "redis>=5.0",
+    "qdrant-client>=1.12",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=7.0",
+]
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["agent_service*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+# `integration` talks to real infrastructure (Postgres, Qdrant, S3, Ollama)
+# and to a real DNS resolver. They skip themselves when the service is absent, so
+# the default run stays hermetic while the real paths remain runnable and
+# reviewable rather than living in a scratch file nobody re-runs.
+markers = [
+    "integration: requires live infrastructure; skipped automatically when unavailable",
+    "isolation: launches real sandboxes and needs bwrap + userns + Landlock; opt in with AURORA_ISOLATION_TESTS=1",
+]

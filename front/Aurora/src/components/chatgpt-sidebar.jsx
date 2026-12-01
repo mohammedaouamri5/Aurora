@@ -27,16 +27,18 @@ export default function ChatGPTSidebar() {
     currentChatTitle,
   } = useChat()
 
-  const { isRecording, startRecording, stopRecording } = useRecording()
+  const { isRecording, startRecording, stopRecording } = useRecording(
+    (transcript) => sendMessageText(transcript)
+  )
 
-  const handleSendMessage = async () => {
-    if (!message.trim()) return
+  const sendMessageText = async (text) => {
+    if (!text.trim()) return
 
     let conversationID = selectedChat
     if (!conversationID) {
       try {
         const conversation = await dispatch(AddConversation({})).unwrap()
-        conversationID = conversation?.ConversationID
+        conversationID = conversation?.conversationId
         setSelectedChat(conversationID)
       } catch (err) {
         console.error("Failed to create conversation:", err)
@@ -46,17 +48,28 @@ export default function ChatGPTSidebar() {
 
     dispatch(
       SendTextMessage({
-        ConversationID: conversationID,
-        Textmessage: message,
+        conversationId: conversationID,
+        Textmessage: text,
       })
     )
+  }
+
+  const handleSendMessage = async () => {
+    await sendMessageText(message)
     setMessage("")
+  }
+
+  // When a voice recording is transcribed the transcript is sent as an
+  // ordinary text message on the current conversation.
+  const handleTranscript = (text) => {
+    setMessage("")
+    sendMessageText(text)
   }
 
   const handleNewChat = async () => {
     try {
       const conversation = await dispatch(AddConversation({})).unwrap()
-      setSelectedChat(conversation?.ConversationID)
+      setSelectedChat(conversation?.conversationId)
     } catch (err) {
       console.error("Failed to create conversation:", err)
     }

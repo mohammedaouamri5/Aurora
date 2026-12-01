@@ -1,0 +1,29 @@
+syntax = "proto3";
+
+package aurora.stt.v1;
+
+option go_package = "github.com/mohammedaouamri5/aurora-shared/pb/aurora/stt/v1;sttv1";
+
+message TranscribeRequest {
+  bytes audio = 1;
+  string filename = 2;
+  string language = 3;
+}
+
+message TranscribeSegment {
+  int32 id = 1;
+  float start = 2;
+  float end = 3;
+  string text = 4;
+}
+
+message TranscribeResponse {
+  string text = 1;
+  string language = 2;
+  string task = 3;
+  repeated TranscribeSegment segments = 4;
+}
+
+service STTService {
+  rpc Transcribe(TranscribeRequest) returns (TranscribeResponse);
+}

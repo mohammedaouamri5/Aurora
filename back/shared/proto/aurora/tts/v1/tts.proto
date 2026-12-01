@@ -1,0 +1,20 @@
+syntax = "proto3";
+
+package aurora.tts.v1;
+
+option go_package = "github.com/mohammedaouamri5/aurora-shared/pb/aurora/tts/v1;ttsv1";
+
+message SynthesizeRequest {
+  string text = 1;
+  string voice = 2;
+}
+
+message SynthesizeResponse {
+  bytes audio = 1;
+  string phonetics = 2;
+  string audio_path = 3;
+}
+
+service TTSService {
+  rpc Synthesize(SynthesizeRequest) returns (SynthesizeResponse);
+}

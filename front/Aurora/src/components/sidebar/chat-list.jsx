@@ -31,7 +31,7 @@ export function ChatList({ groupedChats, selectedChat, onChatSelect }) {
   }
 
   return (
-    <Box sx={{ flex: 1, overflow: "auto" }}>
+    <Box sx={{ flex: 1, minHeight: 0, overflow: "auto" }}>
       {Object.entries(groupedChats).map(([category, chats]) => (
         <Box key={category}>
           <Typography
@@ -51,15 +51,15 @@ export function ChatList({ groupedChats, selectedChat, onChatSelect }) {
           <List dense sx={{ py: 0 }}>
             {chats.map((chat) => (
               <ListItem
-                key={chat.ConversationID}
+                key={chat.conversationId}
                 disablePadding
-                onMouseEnter={() => setHoveredChat(chat.ConversationID)}
+                onMouseEnter={() => setHoveredChat(chat.conversationId)}
                 onMouseLeave={() => setHoveredChat(null)}
                 sx={{ px: 2 }}
               >
                 <ListItemButton
-                  selected={selectedChat === chat.ConversationID}
-                  onClick={() => onChatSelect(chat.ConversationID)}
+                  selected={selectedChat === chat.conversationId}
+                  onClick={() => onChatSelect(chat.conversationId)}
                   sx={{
                     borderRadius: 1,
                     color: theme.TEXT_PRIMARY,
@@ -79,7 +79,7 @@ export function ChatList({ groupedChats, selectedChat, onChatSelect }) {
                   }}
                 >
                   <ListItemText
-                    primary={chat.Titel}
+                    primary={chat.title}
                     sx={{
                       "& .MuiListItemText-primary": {
                         overflow: "hidden",
@@ -88,10 +88,10 @@ export function ChatList({ groupedChats, selectedChat, onChatSelect }) {
                       },
                     }}
                   />
-                  {hoveredChat === chat.ConversationID && (
+                  {hoveredChat === chat.conversationId && (
                     <IconButton
                       size="small"
-                      onClick={(e) => handleMenuClick(e, chat.ConversationID)}
+                      onClick={(e) => handleMenuClick(e, chat.conversationId)}
                       sx={{
                         color: theme.TEXT_SECONDARY,
                         "&:hover": {

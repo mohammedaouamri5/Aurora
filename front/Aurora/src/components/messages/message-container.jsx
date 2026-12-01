@@ -47,6 +47,7 @@ export function MessageContainer({ messages, isPending }) {
         onScroll={handleScroll}
         sx={{
           flex: 1,
+          minHeight: 0,
           overflow: "auto",
           display: "flex",
           flexDirection: "column",

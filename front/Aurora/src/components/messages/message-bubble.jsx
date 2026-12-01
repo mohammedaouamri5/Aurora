@@ -1,4 +1,5 @@
 import { useState } from "react"
+import { useSelector } from "react-redux"
 import { Box, Typography, Tooltip, ButtonBase, Collapse, IconButton } from "@mui/material"
 import {
   Person as PersonIcon,
@@ -8,9 +9,11 @@ import {
   ExpandMore as ExpandMoreIcon,
   ContentCopy as ContentCopyIcon,
   Check as CheckIcon,
+  VolumeUp as VolumeUpIcon,
 } from "@mui/icons-material"
 import { useTheme } from "../../hooks/use-theme"
 import { MessageFormatter } from "./message-formatter.jsx"
+import { speakText } from "../../utils/speech"
 
 const ROLE_CONFIG = {
   user: { label: "You", icon: PersonIcon, align: "flex-end" },
@@ -32,6 +35,7 @@ function formatTime(value) {
 
 export function MessageBubble({ message }) {
   const { theme } = useTheme()
+  const user = useSelector((state) => state.auth?.user)
   const [showThinking, setShowThinking] = useState(false)
   const [copied, setCopied] = useState(false)
 
@@ -40,7 +44,7 @@ export function MessageBubble({ message }) {
   const isUser = role === "user"
   const Icon = config.icon
   const avatarBg = isUser ? theme.AURORA_PRIMARY : role === "system" ? theme.AURORA_ACCENT : theme.AURORA_SECONDARY
-  const timestamp = formatTime(message.createdAt || message.CreatedAt)
+  const timestamp = formatTime(message.createdAt)
 
   const thinking = (message.thinking || message.Thinking || "").trim()
 
@@ -189,6 +193,25 @@ export function MessageBubble({ message }) {
                 {copied ? <CheckIcon sx={{ fontSize: 15 }} /> : <ContentCopyIcon sx={{ fontSize: 15 }} />}
               </IconButton>
             </Tooltip>
+            {!isUser && (
+              <Tooltip title="Speak (TTS)" placement="top" arrow>
+                <IconButton
+                  size="small"
+                  onClick={() => speakText(message.content, user?.Voice || user?.voice || "af_sarah")}
+                  sx={{
+                    ml: 0.5,
+                    bgcolor: theme.SIDEBAR_HOVER,
+                    border: `1px solid ${theme.BORDER_COLOR}`,
+                    color: theme.TEXT_SECONDARY_CHAT,
+                    width: 26,
+                    height: 26,
+                    "&:hover": { color: theme.TEXT_PRIMARY },
+                  }}
+                >
+                  <VolumeUpIcon sx={{ fontSize: 16 }} />
+                </IconButton>
+              </Tooltip>
+            )}
           </Box>
         </Box>
 

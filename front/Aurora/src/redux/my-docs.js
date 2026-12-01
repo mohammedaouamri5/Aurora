@@ -10,7 +10,7 @@ export const GetConversations = createAsyncThunk(
     try {
       const token = localStorage.getItem("token"); // get your JWT
 
-      const res = await axios.get(`${url}/RAG/my-docs`, {
+      const res = await axios.get(`${url}/api/v1/files`, {
         headers: {
           Authorization: `${token}`,
         },

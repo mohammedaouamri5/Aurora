@@ -1,4 +1,3 @@
-import { ExploreOff } from "@mui/icons-material";
 import { createSlice, createAsyncThunk } from "@reduxjs/toolkit";
 import axios from "axios";
 
@@ -10,7 +9,7 @@ export const GetConversations = createAsyncThunk(
     try {
       const token = localStorage.getItem("token"); // get your JWT
 
-      const res = await axios.get(`${url}/conversations`, {
+      const res = await axios.get(`${url}/api/v1/conversations`, {
         headers: {
           Authorization: `${token}`,
         },
@@ -30,7 +29,7 @@ export const AddConversation = createAsyncThunk(
   async (newConversation, { rejectWithValue }) => {
     try {
       const token = localStorage.getItem("token"); // get your JWT
-      const res = await axios.post(`${url}/create-conversation`, newConversation, {
+      const res = await axios.post(`${url}/api/v1/conversations`, newConversation, {
         headers: {
           Authorization: `${token}`, // attach JWT
         },
@@ -67,10 +66,10 @@ const ConversationsNameSlice = createSlice({
   },
   reducers: {
     updateTitle: (state, action) => {
-      const { ConversationID, Title } = action.payload;
-      const conversation = state.data.find(c => c.ConversationID === ConversationID);
+      const { conversationId, title } = action.payload;
+      const conversation = state.data.find(c => c.conversationId === conversationId);
       if (conversation) {
-        conversation.Title = Title; // ✅ Fixed typo
+        conversation.title = title;
       }
     }
   },
@@ -97,10 +96,10 @@ const ConversationsNameSlice = createSlice({
         state.error = action.payload;
       })
       .addCase("UPDATE_TITLE", (state, action) => {
-        const { ConversationID, Title } = action.payload;
+        const { conversationId, title } = action.payload;
         state.data.forEach((conversation) => {
-          if (conversation.ConversationID == ConversationID) {
-            conversation.Titel = Title
+          if (conversation.conversationId == conversationId) {
+            conversation.title = title
           }
         })
       })

@@ -1,6 +1,6 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Alert, Button, TextField } from "@mui/material";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { useDispatch, useSelector } from "react-redux";
 import { login } from "../../redux/authSlice";
 import { MoonLoader } from "react-spinners";
@@ -8,8 +8,9 @@ import { AuthLayout } from "./AuthLayout";
 import { DemoUsers } from "./DemoUsers";
 
 const Login = () => {
+  const navigate = useNavigate();
   const dispatch = useDispatch();
-  const { error, authStatus } = useSelector((state) => state.auth);
+  const { error, authStatus, isAuthenticated } = useSelector((state) => state.auth);
 
   const [formData, setFormData] = useState({
     email: "",
@@ -56,6 +57,12 @@ const Login = () => {
       dispatch(login({ email: formData.email, password: formData.password }));
     }
   };
+
+  useEffect(() => {
+    if (authStatus === "succeeded" && isAuthenticated) {
+      navigate("/conversation");
+    }
+  }, [authStatus, isAuthenticated, navigate]);
 
   return (
     <AuthLayout

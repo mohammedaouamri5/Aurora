@@ -28,7 +28,7 @@ export default defineConfig(async ({ mode }) => {
       },
       port: 1420,
       strictPort: true,
-      host: '0.0.0.0' , 
+      host: '::',
       proxy: {
         '/api': {
           target: https_host,

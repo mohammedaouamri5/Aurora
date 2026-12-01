@@ -1,0 +1,56 @@
+syntax = "proto3";
+
+package aurora.auth.v1;
+
+import "aurora/common/v1/common.proto";
+
+option go_package = "github.com/mohammedaouamri5/aurora-shared/pb/aurora/auth/v1;authv1";
+
+message User {
+  aurora.common.v1.UUID user_id = 1;
+  string name = 2;
+  string email = 3;
+  aurora.common.v1.Timestamp created_at = 4;
+}
+
+message Claims {
+  aurora.common.v1.UUID user_id = 1;
+  string name = 2;
+  string email = 3;
+  aurora.common.v1.Timestamp expires_at = 4;
+  string issuer = 5;
+}
+
+message RegisterRequest {
+  string name = 1;
+  string email = 2;
+  string password = 3;
+}
+
+message RegisterResponse {
+  User user = 1;
+}
+
+message LoginRequest {
+  string email = 1;
+  string password = 2;
+}
+
+message LoginResponse {
+  string token = 1;
+}
+
+message ValidateRequest {
+  string token = 1;
+}
+
+message ValidateResponse {
+  Claims claims = 1;
+  bool valid = 2;
+}
+
+service AuthService {
+  rpc Register(RegisterRequest) returns (RegisterResponse);
+  rpc Login(LoginRequest) returns (LoginResponse);
+  rpc Validate(ValidateRequest) returns (ValidateResponse);
+}

@@ -52,7 +52,7 @@ const Signup = () => {
   };
 
   useEffect(() => {
-    if (authStatus === "success" && isAuthenticated) {
+    if (authStatus === "succeeded" && isAuthenticated) {
       navigate("/conversation");
     }
   }, [authStatus, isAuthenticated]);

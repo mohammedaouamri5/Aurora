@@ -1,0 +1,212 @@
+syntax = "proto3";
+
+package aurora.llm.v1;
+
+import "aurora/common/v1/common.proto";
+
+option go_package = "github.com/mohammedaouamri5/aurora-shared/pb/aurora/llm/v1;llmv1";
+
+// ThinkingMode is a tri-state control over a reasoning model's thinking
+// stage. It refines the legacy `ModelConfig.thinking` bool: an explicit mode
+// always wins, UNSPECIFIED defers to the bool, and AUTO leaves the decision
+// to the model/server default.
+enum ThinkingMode {
+  THINKING_MODE_UNSPECIFIED = 0;
+  THINKING_MODE_AUTO = 1;
+  THINKING_MODE_ENABLED = 2;
+  THINKING_MODE_DISABLED = 3;
+}
+
+// Tool is a callable function advertised to the model. Parameters is a raw
+// JSON Schema object; the gateway normalizes it for the upstream provider.
+message Tool {
+  string name = 1;
+  string description = 2;
+  // JSON Schema for the arguments object, e.g.
+  // {"type":"object","properties":{"q":{"type":"string"}},"required":["q"]}
+  string parameters = 3;
+}
+
+// Usage reports token accounting and timing for a completion.
+message Usage {
+  int32 prompt_tokens = 1;
+  int32 completion_tokens = 2;
+  int32 total_tokens = 3;
+  // Completion tokens per second, 0 when the provider reported no timing.
+  double tokens_per_second = 4;
+  int64 load_duration_ns = 5;
+  int64 prompt_eval_duration_ns = 6;
+  int64 eval_duration_ns = 7;
+  int64 total_duration_ns = 8;
+  int32 context_length = 9;
+  // Why generation stopped: "stop", "length", "load", "unload", ...
+  string done_reason = 10;
+}
+
+message ModelConfig {
+  string name = 1;
+  float temperature = 2;
+  int32 max_tokens = 3;
+  bool thinking = 4;
+  map<string, string> options = 5;
+
+  // --- gateway additions (all optional, backward compatible) ---
+
+  // Tri-state reasoning control. UNSPECIFIED defers to `thinking`.
+  ThinkingMode thinking_mode = 6;
+  // Tools the model may call. Empty means no tool use.
+  repeated Tool tools = 7;
+  // How long the provider keeps the model resident after the request,
+  // e.g. "5m". "0" unloads immediately, "-1" keeps it loaded forever.
+  string keep_alive = 8;
+  // Reasoning effort for models that support levels: "low", "medium", "high".
+  // Only honored when thinking is enabled.
+  string thinking_level = 9;
+  // Reject requests carrying images the model cannot accept. Defaults to
+  // true when unset; the check is skipped when the model is unknown.
+  bool validate_images = 10;
+}
+
+message ChatRequest {
+  repeated aurora.common.v1.Message messages = 1;
+  ModelConfig model_config = 2;
+}
+
+message ChatResponse {
+  string content = 1;
+  string thinking = 2;
+
+  // --- gateway additions ---
+
+  // Tool calls requested by the model. The caller executes them and replays
+  // the results as a follow-up Chat.
+  repeated aurora.common.v1.ToolCall tool_calls = 3;
+  // Always true on a unary response; lets clients share one chunk type.
+  bool done = 4;
+  Usage usage = 5;
+  // The model that actually served the request (may differ from the request
+  // when the gateway resolved a default).
+  string model = 6;
+}
+
+message ChatStreamRequest {
+  repeated aurora.common.v1.Message messages = 1;
+  ModelConfig model_config = 2;
+}
+
+// ChatStreamResponse is one event of a server-streaming completion. Each
+// event carries incremental content and/or thinking text; the final event
+// sets done and reports usage.
+message ChatStreamResponse {
+  // Incremental answer text for this event.
+  string content = 1;
+  // Incremental reasoning text for this event.
+  string thinking = 2;
+  // Tool calls, delivered on the terminal event.
+  repeated aurora.common.v1.ToolCall tool_calls = 3;
+  // Set on the final event of the stream.
+  bool done = 4;
+  // Populated on the final event.
+  Usage usage = 5;
+  string model = 6;
+}
+
+message GenerateTitleRequest {
+  repeated aurora.common.v1.Message messages = 1;
+  ModelConfig model_config = 2;
+}
+
+message GenerateTitleResponse {
+  string title = 1;
+}
+
+message EmbedRequest {
+  repeated string texts = 1;
+  ModelConfig model_config = 2;
+}
+
+message EmbedResponse {
+  repeated Vector vectors = 1;
+}
+
+// Vector is a dense embedding vector.
+message Vector {
+  repeated float values = 1;
+}
+
+message ModelInfo {
+  string provider = 1;
+  string name = 2;
+  string parameter_size = 3;
+
+  // --- gateway additions: model capabilities ---
+
+  // Architecture family, e.g. "gemma", "llama", "qwen2vl".
+  string family = 4;
+  string quantization = 5;
+  // Trained context window, 0 when unknown.
+  int32 context_length = 6;
+  // Capability flags, sourced from the provider's own model metadata. A
+  // vision model can accept Message.images; a tools model can be given
+  // ModelConfig.tools; a thinking model honours thinking_mode.
+  bool vision = 7;
+  bool tools = 8;
+  bool thinking = 9;
+  bool embedding = 10;
+  // On-disk size in bytes.
+  int64 size_bytes = 11;
+  string modified_at = 12;
+  // False when the provider could not report capabilities for this model.
+  bool capabilities_known = 13;
+}
+
+message ListModelsRequest {
+  // Include capability detection, which costs one extra round trip per
+  // model. Off by default to keep the picker fast.
+  bool include_capabilities = 1;
+}
+
+message ListModelsResponse {
+  repeated ModelInfo models = 1;
+}
+
+message ShowModelRequest {
+  string provider = 1;
+  string name = 2;
+}
+
+// ShowModelResponse describes one model's capabilities in detail.
+message ShowModelResponse {
+  ModelInfo info = 1;
+  // Raw capability strings from the provider, e.g. ["vision","tools"].
+  repeated string capabilities = 2;
+  // True when the model carries a vision projector.
+  bool has_projector = 3;
+  // Context window the model is currently loaded with, 0 when not loaded.
+  int32 loaded_context_length = 4;
+  bool loaded = 5;
+}
+
+// UnloadRequest / UnloadResponse evict models from provider memory.
+message UnloadRequest {
+  // Empty unloads every model held by the provider.
+  repeated string models = 1;
+}
+
+message UnloadResponse {
+  int32 unloaded = 1;
+}
+
+service LLMService {
+  rpc Chat(ChatRequest) returns (ChatResponse);
+  // ChatStream streams a completion as ChatStreamResponse events, ending
+  // with a done=true event carrying usage.
+  rpc ChatStream(ChatStreamRequest) returns (stream ChatStreamResponse);
+  rpc GenerateTitle(GenerateTitleRequest) returns (GenerateTitleResponse);
+  rpc Embed(EmbedRequest) returns (EmbedResponse);
+  rpc ListModels(ListModelsRequest) returns (ListModelsResponse);
+  // ShowModel reports one model's capabilities.
+  rpc ShowModel(ShowModelRequest) returns (ShowModelResponse);
+  // Unload evicts models from provider memory.
+  rpc Unload(UnloadRequest) returns (UnloadResponse);
+}

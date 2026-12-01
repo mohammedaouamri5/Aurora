@@ -37,13 +37,13 @@ export function useChat() {
 
     const filtered = chats
       .filter((chat) =>
-        (chat.Titel || "").toLowerCase().includes(searchQuery.toLowerCase())
+        (chat.title || "").toLowerCase().includes(searchQuery.toLowerCase())
       )
-      .sort((a, b) => new Date(b.CreatedAt) - new Date(a.CreatedAt));
+      .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt));
 
     const groups = {};
     filtered.forEach((chat) => {
-      const key = toDateKey(chat.CreatedAt);
+      const key = toDateKey(chat.createdAt);
       if (!groups[key]) {
         groups[key] = [];
       }
@@ -59,13 +59,13 @@ export function useChat() {
 
   const currentChatTitle = useMemo(() => {
     const chats = Array.isArray(Conversations) ? Conversations : [];
-    const chat = chats.find((c) => c.ConversationID === selectedChat);
-    return chat ? chat.Titel : null;
+    const chat = chats.find((c) => c.conversationId === selectedChat);
+    return chat ? chat.title : null;
   }, [Conversations, selectedChat]);
 
   useEffect(() => {
     if (selectedChat) {
-      dispatchMessages(GetMessages({ ConversationID: selectedChat }));
+      dispatchMessages(GetMessages({ conversationId: selectedChat }));
     }
   }, [dispatchMessages, selectedChat]);
 

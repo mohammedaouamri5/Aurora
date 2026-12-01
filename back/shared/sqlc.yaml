@@ -1,0 +1,13 @@
+version: "2"
+sql:
+  - engine: "postgresql"
+    queries: "gen/go/db/queries/"
+    schema: "schema/"
+    gen:
+      go:
+        package: "db"
+        out: "gen/go/db"
+        sql_package: "database/sql"
+        emit_json_tags: true
+        emit_db_tags: true
+        emit_empty_slices: true

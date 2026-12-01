@@ -1,39 +1,157 @@
-include:
-  - back/Aurora/docker-compose.yml
+# Aurora — infrastructure "tools" only.
+#
+#   docker compose up -d
+#   docker compose ps
+#   docker compose logs -f <tool>
+#
+# The app services (gateway, conversation, llm, stt, tts, file, memory,
+# frontend) are NOT containerized: they run natively on the host via the
+# root Makefile and reach these tools through the published localhost ports.
+
+x-postgres-env: &postgres-env
+  POSTGRES_USER: ${POSTGRES_USER:-postgres}
+  POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-password1234}
+  POSTGRES_DB: ${POSTGRES_DB:-Aurora}
+
+x-garage-env: &garage-env
+  # Bootstraps the single-node layout plus one access key on first start, so the
+  # dev stack needs no `garage layout assign` / `key create` step. Both are
+  # ignored once the metadata volume already holds a cluster.
+  GARAGE_DEFAULT_ACCESS_KEY: ${S3_ACCESS_KEY:-GKauroradevaccesskey00001}
+  GARAGE_DEFAULT_SECRET_KEY: ${S3_SECRET_KEY:-auroradevsecretkey00000000000000000000000000000000000000000000000000001}
+  GARAGE_DEFAULT_BUCKET: ${S3_DEFAULT_BUCKET:-data}
 
 services:
-  back:
-    image: golang:1.26
-    container_name: aurora-back
-    network_mode: host
-    working_dir: /app
-    command: >
-      bash -c "GOBIN=/usr/local/go/bin go install github.com/air-verse/air@latest
-      && air -c .air.toml"
-    env_file:
-      - ./back/Aurora/app.env
+  postgres:
+    image: postgres:17
+    container_name: aurora-postgres
+    environment:
+      <<: *postgres-env
+      POSTGRES_HOST_AUTH_METHOD: trust
+    ports:
+      - "6500:5432"
     volumes:
-      - ./back/Aurora:/app
-    depends_on:
-      - postgres
-      - mongodb
-      - redis
-      - qdrant
-      - minio
+      - ./back/Aurora/postgres-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-postgres} -d ${POSTGRES_DB:-Aurora}"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+      start_period: 10s
     restart: unless-stopped
 
-  front:
-    image: node:22
-    container_name: aurora-front
-    network_mode: host
-    working_dir: /app
-    command: bash -c "npm install && npm run dev"
+  mongodb:
+    image: mongo:latest
+    container_name: aurora-mongodb
+    ports:
+      - "27017:27017"
     volumes:
-      - ./front/Aurora:/app
-      - front_node_modules:/app/node_modules
+      - ./back/Aurora/mongo-data:/data/db
+    healthcheck:
+      test: ["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand('ping').ok"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 15s
+    restart: unless-stopped
+
+  redis:
+    image: redis:latest
+    container_name: aurora-redis
+    ports:
+      - "6370:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+      start_period: 5s
+    restart: unless-stopped
+
+  mongo-express:
+    image: mongo-express
+    container_name: aurora-mongo-express
+    ports:
+      - "8081:8081"
+    environment:
+      ME_CONFIG_MONGODB_SERVER: mongodb
     depends_on:
-      - back
+      mongodb:
+        condition: service_healthy
+    restart: unless-stopped
+
+  qdrant:
+    image: qdrant/qdrant:latest
+    container_name: aurora-qdrant
+    ports:
+      - "6333:6333"
+      - "6334:6334"
+    volumes:
+      - ./back/Aurora/qdrant-data:/qdrant/storage
+    environment:
+      QDRANT__SERVICE__HTTP_PORT: "6333"
+      QDRANT__SERVICE__GRPC_PORT: "6334"
+    restart: unless-stopped
+
+  whisper-server:
+    image: ghcr.io/mutablelogic/go-whisper:latest
+    container_name: aurora-whisper
+    command: ["run", "--http.addr=0.0.0.0:8081", "--models=/data"]
+    volumes:
+      - ./back/Aurora/whisper-data:/data
+    ports:
+      - "8888:8081"
+    restart: unless-stopped
+
+  garage:
+    # S3-compatible object storage (replaces MinIO). `--single-node` writes the
+    # cluster layout on first boot; `--default-bucket` creates the access key and
+    # the `data` bucket, both re-used on later boots.
+    image: dxflrs/garage:v2.4.1
+    container_name: aurora-garage
+    environment:
+      <<: *garage-env
+    command: ["/garage", "server", "--single-node", "--default-bucket"]
+    ports:
+      - "3900:3900" # S3 API
+      - "3903:3903" # admin API (Prometheus metrics live here)
+    volumes:
+      - ./infra/garage/garage.toml:/etc/garage.toml:ro
+      - ./back/Aurora/garage-meta:/var/lib/garage/meta
+      - ./back/Aurora/garage-data:/var/lib/garage/data
+    # The image ships no shell or curl, so this shells out to the binary itself.
+    # /garage status exits non-zero when the node cannot serve requests.
+    healthcheck:
+      test: ["CMD", "/garage", "status"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 15s
+    restart: unless-stopped
+
+  kokoro:
+    # Kokoro ONNX TTS backend: 4 HTTP endpoints the app consumes
+    # (POST /tts, POST /tts/stream, GET /voices, POST /voices).
+    build:
+      context: ./back/services/tts/kokoro_server
+    image: aurora-kokoro:latest
+    container_name: aurora-kokoro
+    environment:
+      DEFAULT_VOICE: ${KOKORO_DEFAULT_VOICE:-af_sarah}
+      KOKORO_MODEL_PATH: /data/kokoro-v1.0.onnx
+      KOKORO_VOICES_PATH: /data/voices-v1.0.bin
+      KOKORO_DATA_DIR: /data
+    ports:
+      - "8006:8006"
+    volumes:
+      - kokoro-data:/data
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request;urllib.request.urlopen('http://127.0.0.1:8006/health')"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 15s
     restart: unless-stopped
 
 volumes:
-  front_node_modules:
+  kokoro-data:

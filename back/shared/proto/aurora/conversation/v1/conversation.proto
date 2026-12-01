@@ -1,0 +1,81 @@
+syntax = "proto3";
+
+package aurora.conversation.v1;
+
+import "aurora/common/v1/common.proto";
+import "aurora/llm/v1/llm.proto";
+
+option go_package = "github.com/mohammedaouamri5/aurora-shared/pb/aurora/conversation/v1;conversationv1";
+
+message CreateConversationRequest {
+  string assistant_id = 1;
+  string user_id = 2;
+}
+
+message CreateConversationResponse {
+  aurora.common.v1.UUID conversation_id = 1;
+  aurora.common.v1.Timestamp created_at = 2;
+  string assistant_id = 3;
+  string title = 4;
+}
+
+message ListConversationsRequest {
+  string user_id = 1;
+}
+
+message ConversationSummary {
+  aurora.common.v1.UUID conversation_id = 1;
+  aurora.common.v1.Timestamp created_at = 2;
+  string assistant_id = 3;
+  string title = 4;
+}
+
+message ListConversationsResponse {
+  repeated ConversationSummary conversations = 1;
+}
+
+message GetMessagesRequest {
+  string conversation_id = 1;
+  string user_id = 2;
+}
+
+message GetMessagesResponse {
+  repeated aurora.common.v1.Message messages = 1;
+}
+
+message SendMessageRequest {
+  string conversation_id = 1;
+  string text = 2;
+  string user_id = 3;
+  // Per-user model override for the reply. Absent => service defaults.
+  aurora.llm.v1.ModelConfig chat_config = 4;
+  // Per-user model override for the generated title. Absent => service defaults.
+  aurora.llm.v1.ModelConfig title_config = 5;
+}
+
+message SendMessageResponse {
+  aurora.common.v1.Message message = 1;
+}
+
+message WatchRequest {
+  string conversation_id = 1;
+  string user_id = 2;
+}
+
+message WatchResponse {
+  oneof event {
+    aurora.common.v1.MessageStreamEvent message_event = 1;
+    aurora.common.v1.TitleStreamEvent title_event = 2;
+  }
+  // Owner of the conversation the event belongs to. The gateway uses it to
+  // route the event only to that user's websockets (goal §5).
+  string user_id = 3;
+}
+
+service ConversationService {
+  rpc CreateConversation(CreateConversationRequest) returns (CreateConversationResponse);
+  rpc ListConversations(ListConversationsRequest) returns (ListConversationsResponse);
+  rpc GetMessages(GetMessagesRequest) returns (GetMessagesResponse);
+  rpc SendMessage(SendMessageRequest) returns (SendMessageResponse);
+  rpc Watch(WatchRequest) returns (stream WatchResponse);
+}

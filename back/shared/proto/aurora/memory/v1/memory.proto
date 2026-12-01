@@ -1,0 +1,52 @@
+syntax = "proto3";
+
+package aurora.memory.v1;
+
+import "aurora/common/v1/common.proto";
+
+option go_package = "github.com/mohammedaouamri5/aurora-shared/pb/aurora/memory/v1;memoryv1";
+
+message StoreRequest {
+  string content = 1;
+  map<string, string> metadata = 2;
+  string user_id = 3;
+}
+
+message StoreResponse {
+  string id = 1;
+}
+
+message SearchRequest {
+  string query = 1;
+  int32 limit = 2;
+  string user_id = 3;
+}
+
+message SearchResult {
+  string id = 1;
+  string content = 2;
+  float score = 3;
+  map<string, string> metadata = 4;
+}
+
+message SearchResponse {
+  repeated SearchResult results = 1;
+}
+
+// Extract asks the memory service to decide which parts of the supplied
+// conversation are worth remembering about the user and persist them.
+message ExtractRequest {
+  string user_id = 1;
+  string conversation_id = 2;
+  repeated aurora.common.v1.Message messages = 3;
+}
+
+message ExtractResponse {
+  repeated string ids = 1;
+}
+
+service MemoryService {
+  rpc Store(StoreRequest) returns (StoreResponse);
+  rpc Search(SearchRequest) returns (SearchResponse);
+  rpc Extract(ExtractRequest) returns (ExtractResponse);
+}

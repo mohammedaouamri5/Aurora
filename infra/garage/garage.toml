@@ -1,0 +1,44 @@
+# Aurora — Garage object storage (single node, development).
+#
+# Garage is an S3-compatible store. The app services keep talking plain S3
+# through the minio SDKs (minio-py / minio-go), so nothing above this file
+# needs to know which server is answering.
+#
+# Mounted read-only into the container at /etc/garage.toml by docker-compose.yml.
+# Secrets here are development-only; GARAGE_DEFAULT_* in the root .env hold the
+# S3 credentials the services use.
+
+metadata_dir = "/var/lib/garage/meta"
+data_dir = "/var/lib/garage/data"
+db_engine = "lmdb"
+replication_factor = 1
+
+# Shared cluster secret. Meaningless for a single node, but Garage requires one
+# and validates it strictly: exactly 32 bytes of hex, i.e. 64 hex characters.
+# Development-only value; a real cluster generates its own and shares it.
+rpc_secret = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+rpc_bind_addr = "[::]:3901"
+rpc_public_addr = "127.0.0.1:3901"
+
+[s3_api]
+# MUST stay "us-east-1".
+#
+# Both client SDKs this project uses (minio-py and minio-go) sign requests for
+# region "us-east-1" when the endpoint is not an AWS host, and neither exposes a
+# way to override it in the calls this codebase makes. Garage rejects a mismatched
+# region with `AuthorizationHeaderMalformed: unexpected scope ... expected ...`,
+# so the default "garage" region fails every request. Changing this value means
+# also setting `region=` on every Minio(...) client.
+s3_region = "us-east-1"
+api_bind_addr = "[::]:3900"
+
+[s3_web]
+bind_addr = "[::]:3902"
+# Garage requires this field; no website buckets are served in dev.
+root_domain = ".web.garage.localhost"
+
+[admin]
+api_bind_addr = "[::]:3903"
+# Guards the admin API (/v2/*) and Prometheus metrics. The /health endpoint is
+# unauthenticated and is what the compose healthcheck and Makefile probe.
+admin_token = "aurora-dev-admin-token-not-for-production-use"

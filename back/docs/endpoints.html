@@ -1,0 +1,143 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Aurora — Endpoint Catalogue</title>
+<style>
+  body { font-family: sans-serif; line-height: 1.4; margin: 2rem auto; max-width: 62rem; padding: 0 1rem; }
+  table { border-collapse: collapse; width: 100%; margin: 0.5rem 0 1.5rem; }
+  th, td { border: 1px solid #999; padding: 4px 8px; text-align: left; vertical-align: top; }
+  th { background: #eee; }
+  code { background: #f2f2f2; padding: 0 3px; }
+  h2 { margin-top: 2rem; border-bottom: 1px solid #ccc; padding-bottom: 2px; }
+  h3 { margin-bottom: 0.2rem; }
+  pre { background: #f6f6f6; padding: 8px; overflow-x: auto; }
+</style>
+</head>
+<body>
+
+<h1>Aurora — Endpoint Catalogue</h1>
+<p>Extracted statically from the code. Two planes:</p>
+<ul>
+  <li><b>External</b> — the Gateway HTTPS API (<code>:8443</code>, TLS), the only thing the frontend talks to.</li>
+  <li><b>Internal</b> — gRPC microservices (<code>:50052</code>-<code>:50057</code>), only reachable inside the network, plus standard gRPC health + reflection on every service.</li>
+</ul>
+
+<h2>Roles</h2>
+<table>
+  <tr><th>Service</th><th>Role</th></tr>
+  <tr><td><b>Gateway</b></td><td>The only external entry point (<code>:8443</code>, HTTPS/WS). Terminates TLS, JWT auth and user accounts (own Postgres <code>users</code> table), then forwards domain requests to the microservices over gRPC and fans WebSocket events out to the right user.</td></tr>
+  <tr><td><b>Conversation</b></td><td>Orchestrator of the chat experience: creates conversations (Postgres + Mongo seed), stores messages (Mongo), generates assistant replies and auto-titles by calling the LLM, augments replies with RAG context from Memory + File, and streams message/title events over the <code>Watch</code> bus.</td></tr>
+  <tr><td><b>LLM</b></td><td>Model gateway: hides provider selection (Ollama / LM Studio) behind one surface. Provides chat completions (<code>Chat</code>), conversation titles (<code>GenerateTitle</code>) and embeddings (<code>Embed</code>). No auth, no state.</td></tr>
+  <tr><td><b>STT</b></td><td>Speech-to-text via Whisper: turns uploaded audio into text with timestamps. Currently has no in-network consumer.</td></tr>
+  <tr><td><b>TTS</b></td><td>Text-to-speech via Kokoro: synthesizes audio for assistant replies and saves the wav. Currently has no in-network consumer.</td></tr>
+  <tr><td><b>File</b></td><td>Document storage + RAG ingestion: stores user files (S3 + Postgres, content-addressed by MD5), runs the parse/OCR/chunk/embed pipeline into Qdrant, and serves semantic chunk retrieval for the conversation's context builder.</td></tr>
+  <tr><td><b>Memory</b></td><td>Long-term personal memory: extracts user facts via the LLM, stores them as embeddings in Qdrant, and serves semantic retrieval so the assistant remembers the user across conversations. Everything is owner-scoped.</td></tr>
+</table>
+
+<h2>1. External API — Gateway (<code>services/gateway</code>)</h2>
+
+<h3>Public (no auth)</h3>
+<table>
+  <tr><th>Method</th><th>Path</th><th>What it does</th></tr>
+  <tr><td>GET</td><td><code>/health</code></td><td>Liveness probe → <code>{"status":"ok"}</code> (<code>handleHealth</code>)</td></tr>
+  <tr><td>GET</td><td><code>/ping</code></td><td>Liveness probe → <code>{"status":"ok"}</code> (<code>handlePing</code>)</td></tr>
+  <tr><td>POST</td><td><code>/api/auth/register</code></td><td>Create user (name/email/password) in Gateway Postgres; 409 if email taken; returns <code>{id,name,email}</code> (<code>handleRegister</code>)</td></tr>
+  <tr><td>POST</td><td><code>/api/auth/login</code></td><td>Verify email+password, issue JWT; returns <code>{token,user}</code> (<code>handleLogin</code>)</td></tr>
+  <tr><td>POST</td><td><code>/api/auth/RegisterLogin</code></td><td>Legacy one-shot register-and-login → <code>{token}</code> (<code>handleRegisterLogin</code>)</td></tr>
+</table>
+
+<h3>Auth-protected (JWT via <code>Authorization</code> header — Bearer optional — or <code>?token=</code> for WebSocket)</h3>
+<p>Adds <code>x-user-id</code> to downstream gRPC calls.</p>
+<table>
+  <tr><th>Method</th><th>Path</th><th>What it does</th></tr>
+  <tr><td>GET</td><td><code>/api/auth/me</code></td><td>Returns current user <code>{id,name,email}</code> from DB (<code>handleMe</code>)</td></tr>
+  <tr><td>POST</td><td><code>/api/auth/logout</code></td><td>No-op — always returns <code>{message:"success"}</code>; stateless JWT, no revocation (<code>handleLogout</code>)</td></tr>
+  <tr><td>POST</td><td><code>/api/v1/conversations</code></td><td>Forwards to Conversation gRPC <code>CreateConversation</code>; body <code>{assistant_id}</code> (optional); returns <code>{ConversationID, CreatedAt, UserID, AssistantID, Titel}</code></td></tr>
+  <tr><td>GET</td><td><code>/api/v1/conversations</code></td><td>Forwards <code>ListConversations</code>; returns <code>{conversations:[...]}</code></td></tr>
+  <tr><td>GET</td><td><code>/api/v1/conversations/{id}/messages</code></td><td>Forwards <code>GetMessages</code>; returns <code>{conversation_id:[messages]}</code> (legacy shape)</td></tr>
+  <tr><td>POST</td><td><code>/api/v1/conversations/{id}/messages</code></td><td>Forwards <code>SendMessage</code> with <code>{text}</code>; returns the stored user Message</td></tr>
+  <tr><td>POST</td><td><code>/api/v1/files/upload</code></td><td>Multipart upload; forwards each <code>file</code> field to File gRPC <code>Upload</code>; 200 if ≥1 uploaded</td></tr>
+  <tr><td>GET</td><td><code>/api/v1/files</code></td><td>Forwards File gRPC <code>List</code> (the user's own docs); returns <code>{files:[...]}</code></td></tr>
+  <tr><td>GET</td><td><code>/ws</code></td><td>WebSocket upgrade, <code>?channel=messages|titles</code> (default messages). Registers socket in Hub scoped <code>channel/userID</code>, pings. Subscribes to global Conversation <code>Watch</code> firehose and re-broadcasts message/title events only to the owning user's sockets</td></tr>
+</table>
+<p>Auth lives in the Gateway itself (own <code>users</code> table + JWT); downstream calls carry <code>authorization: Bearer &lt;INTERNAL_TOKEN&gt;</code> + <code>x-user-id</code>.</p>
+
+<h2>2. Internal gRPC — Conversation Service · <code>:50052</code></h2>
+<p>Impl: <code>services/conversation/internal/service/service.go</code>.</p>
+<table>
+  <tr><th>RPC</th><th>What it does</th></tr>
+  <tr><td><code>CreateConversation(user_id, assistant_id)</code></td><td>Validates assistant exists (defaults if empty), inserts conversation (title "New Chat"), seeds a <code>[system]</code> message in Mongo + cache, tracks owner</td></tr>
+  <tr><td><code>ListConversations(user_id)</code></td><td>Lists the user's conversation summaries (Postgres)</td></tr>
+  <tr><td><code>GetMessages(conversation_id, user_id)</code></td><td>Owner-authorized load of messages from Mongo (cached)</td></tr>
+  <tr><td><code>SendMessage(conversation_id, user_id, text)</code></td><td>Owner-authorized; stores user msg, then async: triggers memory extraction + generate reply + title</td></tr>
+  <tr><td><code>Watch(conversation_id, user_id) → stream</code></td><td>Server-streaming event bus. <code>(empty,empty)</code>=global firehose, <code>(empty,user)</code>=that user's events, <code>(conv,user)</code>=per-conversation. Emits <code>message_event</code>/<code>title_event</code></td></tr>
+</table>
+<p><b>Outbound (internal):</b> → LLM <code>Chat</code> + <code>GenerateTitle</code> (title only once ≥5 user msgs); → Memory <code>Search</code> + <code>Extract</code>; → File <code>Retrieve</code> (RAG context built concurrently, memory cap 5, file cap 5).</p>
+
+<h2>3. Internal gRPC — LLM Gateway · <code>:50053</code></h2>
+<p>Impl: <code>services/llm/internal/server/service.go</code> (adapters: Ollama + LM Studio).</p>
+<table>
+  <tr><th>RPC</th><th>What it does</th></tr>
+  <tr><td><code>Chat(messages, model_config)</code></td><td>Routes to Ollama or Studio by config; returns <code>{content, thinking}</code></td></tr>
+  <tr><td><code>GenerateTitle(messages, model_config)</code></td><td>Title via special prompt, always through Ollama; <code>cleanTitle</code> (≤40 chars, strips quotes/punct); falls back to first user msg</td></tr>
+  <tr><td><code>Embed(texts, model_config)</code></td><td>Dense embeddings, always through Ollama</td></tr>
+</table>
+<p><b>Consumed by:</b> Conversation (<code>Chat</code>, <code>GenerateTitle</code>), File (<code>Embed</code> for indexing+search), Memory (<code>Embed</code> for store/search, <code>Chat</code> for fact extraction).</p>
+
+<h2>4. Internal gRPC — STT Service · <code>:50054</code> (Python/Whisper)</h2>
+<p>Impl: <code>services/stt/stt_service/server.py</code>.</p>
+<table>
+  <tr><th>RPC</th><th>What it does</th></tr>
+  <tr><td><code>Transcribe(audio, filename, language)</code></td><td>Speech→text via Whisper; returns <code>{text, language, task, segments[{id,start,end,text}]}</code></td></tr>
+</table>
+<p><b>Consumers:</b> none in-repo yet (only <code>stt_client.py</code> smoke client). Gateway dials it but never calls it.</p>
+
+<h2>5. Internal gRPC — TTS Service · <code>:50055</code> (Python/Kokoro)</h2>
+<p>Impl: <code>services/tts/tts_service/server.py</code>.</p>
+<table>
+  <tr><th>RPC</th><th>What it does</th></tr>
+  <tr><td><code>Synthesize(text, voice)</code></td><td>Text→speech via Kokoro; returns <code>{audio, phonetics, audio_path}</code> (wav saved locally)</td></tr>
+</table>
+<p><b>Consumers:</b> none in-repo yet (only <code>tts_client.py</code> smoke client). Gateway dials it but never calls it.</p>
+
+<h2>6. Internal gRPC — File Service · <code>:50056</code> (Python)</h2>
+<p>Impl: <code>services/file/file_service/server.py</code>.</p>
+<table>
+  <tr><th>RPC</th><th>What it does</th></tr>
+  <tr><td><code>Upload(file_name, content, user_id, content_type)</code></td><td>Content-addressed by MD5; dedupes, persists bytes to S3 (+ Postgres row), then runs ingestion pipeline (parse/OCR/chunk/embed → Qdrant)</td></tr>
+  <tr><td><code>List(user_id)</code></td><td>The owner's uploaded file info</td></tr>
+  <tr><td><code>Retrieve(user_id, conversation_id, file_ids, query, limit)</code></td><td>Semantic chunk retrieval from Qdrant, owner-scoped; empty <code>file_ids</code> = search all user's files; returns <code>{chunks[{file_id, chunk_id, text, score}]}</code></td></tr>
+</table>
+<p><b>Outbound:</b> → LLM <code>Embed</code>. <b>Consumed by:</b> Gateway (<code>Upload</code>, <code>List</code>), Conversation (<code>Retrieve</code>).</p>
+
+<h2>7. Internal gRPC — Memory Service · <code>:50057</code> (Python)</h2>
+<p>Impl: <code>services/memory/memory_service/server.py</code>.</p>
+<table>
+  <tr><th>RPC</th><th>What it does</th></tr>
+  <tr><td><code>Store(content, metadata, user_id)</code></td><td>Embed + upsert a long-term memory into Qdrant <code>memories</code>, owner-scoped; returns point id</td></tr>
+  <tr><td><code>Search(query, limit, user_id)</code></td><td>Embed query + semantic top-k, owner-scoped; returns <code>{results[{id, content, score, metadata}]}</code></td></tr>
+  <tr><td><code>Extract(user_id, conversation_id, messages)</code></td><td>LLM extracts facts from user messages, embeds + stores each as a memory (metadata: source/user, conversation_id); returns created ids</td></tr>
+</table>
+<p><b>Outbound:</b> → LLM <code>Embed</code> + <code>Chat</code>. <b>Consumed by:</b> Conversation (<code>Search</code>, <code>Extract</code>).</p>
+
+<h2>8. Dependency graph (internal gRPC)</h2>
+<pre>
+Gateway (HTTPS :8443)
+  ├─ Auth: own Postgres (no microservice; auth.proto has no server)
+  ├─ Conversation :50052 (Create/List/GetMessages/SendMessage/Watch)
+  │    ├─ LLM :50053 (Chat, GenerateTitle)
+  │    ├─ Memory :50057 (Search, Extract)
+  │    └─ File :50056 (Retrieve)
+  ├─ File :50056 (Upload, List)
+  │    └─ LLM :50053 (Embed)
+  ├─ LLM/STT/TTS/Memory: dialed but UNUSED (dead clients in clients.go)
+File :50056  ── LLM :50053 (Embed)
+Memory :50057 ── LLM :50053 (Embed, Chat)
+STT :50054 / TTS :50055 → no consumers yet
+</pre>
+<p><b>Notable gaps:</b> <code>auth.proto</code> exists but has no gRPC service (auth is fully local to the Gateway); Gateway's STT/TTS/LLM/Memory clients are dead code; STT and TTS have no in-network consumers yet (speech features not wired to the frontend/backend pipeline).</p>
+
+</body>
+</html>

@@ -2,9 +2,9 @@ import { Avatar, Box, Button, Typography } from "@mui/material";
 import { useTheme } from "../../hooks/use-theme";
 
 export const DEMO_USERS = [
-  { name: "Alice Dev", email: "alice@aurora.dev", password: "password123" },
-  { name: "Bob Builder", email: "bob@aurora.dev", password: "password123" },
-  { name: "Carol Coder", email: "carol@aurora.dev", password: "password123" },
+  { name: "Alice Dev", email: "alice@aurora.dev", password: "password1234" },
+  { name: "Bob Builder", email: "bob@aurora.dev", password: "password1234" },
+  { name: "Carol Coder", email: "carol@aurora.dev", password: "password1234" },
 ];
 
 export function DemoUsers({ onSelect }) {

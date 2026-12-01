@@ -1,0 +1,53 @@
+syntax = "proto3";
+
+package aurora.common.v1;
+
+option go_package = "github.com/mohammedaouamri5/aurora-shared/pb/aurora/common/v1;commonv1";
+
+message UUID {
+  string value = 1;
+}
+
+message Timestamp {
+  int64 seconds = 1;
+  int32 nanos = 2;
+}
+
+message Message {
+  Timestamp created_at = 1;
+  string role = 2;
+  string content = 3;
+  string audio_path = 4;
+  string thinking = 5;
+  repeated bytes images = 6;
+  repeated ToolCall tool_calls = 7;
+  string tool_name = 8;
+}
+
+message ToolCall {
+  string name = 1;
+  string arguments = 2;
+}
+
+message Chat {
+  string conversation_id = 1;
+  repeated Message messages = 2;
+}
+
+message Wave {
+  string audio_input = 1;
+  string text_input = 2;
+  string audio_output = 3;
+  string text_output = 4;
+  string phonitics_output = 5;
+}
+
+message MessageStreamEvent {
+  string conversation_id = 1;
+  Message message = 2;
+}
+
+message TitleStreamEvent {
+  string conversation_id = 1;
+  string title = 2;
+}

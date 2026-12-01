@@ -1,0 +1,15 @@
+root = "."
+tmp_dir = "/tmp"
+
+[build]
+  cmd = "go build -o /tmp/aurora-gateway ."
+  bin = "/tmp/aurora-gateway"
+  include_ext = ["go"]
+  exclude_dir = ["tmp", "vendor", "certs"]
+  delay = 500
+  stop_on_error = false
+  send_interrupt = true
+  kill_delay = 500
+
+[log]
+  time = false

@@ -1,0 +1,38 @@
+[build-system]
+requires = ["setuptools>=68.0", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "aurora-file"
+version = "0.1.0"
+description = "Aurora file gRPC service (S3 + Postgres upload/list)"
+requires-python = ">=3.10"
+dependencies = [
+    "aurora-shared",
+    "grpcio>=1.60.0",
+    "grpcio-health-checking>=1.60.0",
+    "grpcio-reflection>=1.60.0",
+    "minio>=7.2.0",
+    "sqlalchemy>=2.0.0",
+    "psycopg2-binary>=2.9.0",
+    "qdrant-client>=1.12",
+    "pypdf>=4.0",
+    "python-docx>=1.1",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=7.0",
+]
+# OCR is optional: requires the tesseract binary in the image/host.
+ocr = [
+    "pytesseract>=0.3.10",
+    "Pillow>=10.0",
+]
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["file_service*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

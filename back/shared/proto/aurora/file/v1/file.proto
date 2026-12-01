@@ -1,0 +1,63 @@
+syntax = "proto3";
+
+package aurora.file.v1;
+
+import "aurora/common/v1/common.proto";
+
+option go_package = "github.com/mohammedaouamri5/aurora-shared/pb/aurora/file/v1;filev1";
+
+message UploadRequest {
+  string file_name = 1;
+  bytes content = 2;
+  string user_id = 3;
+  string content_type = 4;
+}
+
+message UploadResponse {
+  aurora.common.v1.UUID file_id = 1;
+  string file_name = 2;
+  aurora.common.v1.Timestamp created_at = 3;
+}
+
+message FileInfo {
+  aurora.common.v1.UUID file_id = 1;
+  string file_name = 2;
+  string metadata = 3;
+  aurora.common.v1.Timestamp created_at = 4;
+  string owner_id = 5;
+}
+
+message ListFilesRequest {
+  string user_id = 1;
+}
+
+message ListFilesResponse {
+  repeated FileInfo files = 1;
+}
+
+// Retrieve returns the chunks of the caller's files most relevant to a query.
+// When file_ids is empty every file owned by user_id is searched.
+message RetrieveRequest {
+  string user_id = 1;
+  string conversation_id = 2;
+  repeated string file_ids = 3;
+  string query = 4;
+  int32 limit = 5;
+}
+
+message Chunk {
+  string file_id = 1;
+  string chunk_id = 2;
+  string text = 3;
+  float score = 4;
+}
+
+message RetrieveResponse {
+  repeated Chunk chunks = 1;
+}
+
+service FileService {
+  rpc Upload(UploadRequest) returns (UploadResponse);
+  rpc List(ListFilesRequest) returns (ListFilesResponse);
+  rpc Retrieve(RetrieveRequest) returns (RetrieveResponse);
+}

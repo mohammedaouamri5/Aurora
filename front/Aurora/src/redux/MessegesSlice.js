@@ -1,23 +1,18 @@
-import { CommentBank, Filter9 } from "@mui/icons-material";
 import { createSlice, createAsyncThunk } from "@reduxjs/toolkit";
 import axios from "axios";
-import { useDispatch, useSelector } from "react-redux";
 const url = import.meta.env.VITE_BACK_END_URL;
 
 export const GetMessages = createAsyncThunk(
   "Messages/fetchMessageOfGivenChat",
-  async ({ ConversationID }, { rejectWithValue }) => {
+  async ({ conversationId }, { rejectWithValue }) => {
     try {
       const token = localStorage.getItem("token"); // get your JWT
       if (!token) return rejectWithValue("Unauthorized: No token found");
-      if (!ConversationID) return rejectWithValue("Unauthorized: No ConversationID found");
-      const res = await axios.get(`${url}/Messages`, {
+      if (!conversationId) return rejectWithValue("Unauthorized: No conversationId found");
+      const res = await axios.get(`${url}/api/v1/conversations/${conversationId}/messages`, {
         headers: {
           Authorization: `${token}`,
         },
-        params: {
-          ConversationID: ConversationID,
-        }
       });
 
       if (res.status != 200) {
@@ -28,7 +23,7 @@ export const GetMessages = createAsyncThunk(
 
       var result = res.data
 
-      return { Messages: result, ConversationID: ConversationID };
+      return { Messages: result.messages || [], conversationId: conversationId };
     } catch (err) {
       console.log(err.data.error);
       return rejectWithValue("Something went wrong");
@@ -39,14 +34,13 @@ export const GetMessages = createAsyncThunk(
 
 export const SendTextMessage = createAsyncThunk(
   "Messages/fetchSendMessagesOfGivenChat",
-  async ({ ConversationID, Textmessage }, { rejectWithValue }) => {
+  async ({ conversationId, Textmessage }, { rejectWithValue }) => {
 
     try {
       const token = localStorage.getItem("token"); // get your JWT
       if (!token) return rejectWithValue("Unauthorized: No token found");
-      const res = await axios.post(`${url}/Messages`, {
-        ConversationID: ConversationID,
-        Textmessage,
+      const res = await axios.post(`${url}/api/v1/conversations/${conversationId}/messages`, {
+        text: Textmessage,
       }, {
         headers: {
           'Authorization': `${token}`,
@@ -56,7 +50,7 @@ export const SendTextMessage = createAsyncThunk(
 
 
       var result = res.data
-      return { Message: result, ConversationID: ConversationID };
+      return { Message: result, conversationId: conversationId };
     } catch (err) {
       console.log(err);
       return rejectWithValue("Something went wrong");
@@ -65,24 +59,19 @@ export const SendTextMessage = createAsyncThunk(
 );
 
 
-function PushMessage({ Data, ConversationID, Message }) {
-  Data[ConversationID] = [...(Data[ConversationID] || []), Message]
-  console.log("PushMessage  : ", Data, ConversationID, Message, Data[ConversationID])
+function PushMessage({ Data, conversationId, Message }) {
+  Data[conversationId] = [...(Data[conversationId] || []), Message]
+  console.log("PushMessage  : ", Data, conversationId, Message, Data[conversationId])
   return Data
 }
 
-function PushMessages({ Data, ConversationID, Messages }) {
-  Data[ConversationID] = [...(Data[ConversationID] || []), ...(Messages[ConversationID] || [])]
-  console.log("PuchMessages  : ", Data)
+function PushMessages({ Data, conversationId, Messages }) {
+  Data[conversationId] = [...(Data[conversationId] || []), ...Messages]
   return Data
 }
 
-function SetMessages({ Data, ConversationID, Messages }) {
-  // console.log(Messages)
-  // console.log(Data)
-
-  Data[ConversationID] = (Messages[ConversationID] || [])
-  // console.log("SetMessages  : ", Data)
+function SetMessages({ Data, conversationId, Messages }) {
+  Data[conversationId] = (Messages || [])
   return Data
 }
 
@@ -113,14 +102,12 @@ const MessagesSlice = createSlice({
       })
       .addCase(GetMessages.fulfilled, (state, action) => {
         state.data = SetMessages({ Data: state.data, ...action.payload })
-        state.pending[action.payload.ConversationID] = false
-        console.log("GetMessages" , state.data)
+        state.pending[action.payload.conversationId] = false
         return
       })
       .addCase(SendTextMessage.fulfilled, (state, action) => {
         state.data = PushMessage({ Data: state.data, ...action.payload })
-        state.pending[action.payload.ConversationID] = true
-        console.log("GetMessages" , state.data)
+        state.pending[action.payload.conversationId] = true
         return
       })
       .addCase(SendTextMessage.rejected, (state, action) => {
@@ -128,9 +115,9 @@ const MessagesSlice = createSlice({
         state.error = action.payload;
       })
       .addCase("ADD_MESSAGE", (state, action) => {
-        const { ConversationID, Message } = action.payload;
-        state.data = PushMessage({ Data: state.data, ConversationID, Message });
-        state.pending[ConversationID] = false;
+        const { conversationId, message } = action.payload;
+        state.data = PushMessage({ Data: state.data, conversationId, Message: message });
+        state.pending[conversationId] = false;
       })
   },
 });

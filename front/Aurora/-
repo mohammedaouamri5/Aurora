@@ -1,0 +1,110 @@
+package llm
+
+import (
+	"context"
+	"encoding/json"
+	"strings"
+
+	"github.com/mohammedaouamri5/aurora-llm/internal/model"
+	commonv1 "github.com/mohammedaouamri5/aurora-shared/pb/aurora/common/v1"
+	ollama "github.com/ollama/ollama/api"
+)
+
+// Ollama is the ported OLLAMA() adapter, talking to a local ollama server.
+type Ollama struct {
+	client *ollama.Client
+}
+
+// NewOllama builds the adapter from the environment (OLLAMA_HOST, defaulting
+// to the host-native 127.0.0.1:11434) exactly like the monolith did.
+func NewOllama() (*Ollama, error) {
+	client, err := ollama.ClientFromEnvironment()
+	if err != nil {
+		return nil, err
+	}
+	return &Ollama{client: client}, nil
+}
+
+// NewOllamaClient wraps an explicit client, used by tests.
+func NewOllamaClient(client *ollama.Client) *Ollama {
+	return &Ollama{client: client}
+}
+
+// Chat ports LLM.go OLLAMA(): maps every Message field (role, content,
+// thinking, images, tool calls, tool name), sets Think when configured, and
+// collects content + thinking from the single non-stream response.
+func (o *Ollama) Chat(ctx context.Context, messages []*commonv1.Message, cfg model.Config) (Result, error) {
+	ollamaMessages := make([]ollama.Message, len(messages))
+	for i, msg := range messages {
+		ollamaMessages[i].Role = msg.GetRole()
+		ollamaMessages[i].Content = msg.GetContent()
+		ollamaMessages[i].Thinking = msg.GetThinking()
+		ollamaMessages[i].Images = toOllamaImages(msg.GetImages())
+		ollamaMessages[i].ToolCalls = toOllamaToolCalls(msg.GetToolCalls())
+		ollamaMessages[i].ToolName = msg.GetToolName()
+	}
+
+	stream := false
+	req := &ollama.ChatRequest{
+		Model:    cfg.Name,
+		Messages: ollamaMessages,
+		Stream:   &stream,
+	}
+	if cfg.Thinking {
+		req.Think = &ollama.ThinkValue{Value: true}
+	}
+
+	var finalResult strings.Builder
+	var finalThinking strings.Builder
+
+	err := o.client.Chat(ctx, req, func(resp ollama.ChatResponse) error {
+		finalResult.WriteString(resp.Message.Content)
+		finalThinking.WriteString(resp.Message.Thinking)
+		return nil
+	})
+	if err != nil {
+		return Result{}, err
+	}
+
+	return Result{Content: finalResult.String(), Thinking: finalThinking.String()}, nil
+}
+
+// Embed returns one dense vector per input text using the configured
+// embedding model (Ollama /api/embed).
+func (o *Ollama) Embed(ctx context.Context, texts []string, cfg model.Config) ([][]float32, error) {
+	resp, err := o.client.Embed(ctx, &ollama.EmbedRequest{
+		Model: cfg.Name,
+		Input: texts,
+	})
+	if err != nil {
+		return nil, err
+	}
+	return resp.Embeddings, nil
+}
+
+func toOllamaImages(in [][]byte) []ollama.ImageData {
+	if len(in) == 0 {
+		return nil
+	}
+	images := make([]ollama.ImageData, len(in))
+	for i, img := range in {
+		images[i] = ollama.ImageData(img)
+	}
+	return images
+}
+
+func toOllamaToolCalls(in []*commonv1.ToolCall) []ollama.ToolCall {
+	if len(in) == 0 {
+		return nil
+	}
+	calls := make([]ollama.ToolCall, len(in))
+	for i, tc := range in {
+		var args ollama.ToolCallFunctionArguments
+		if err := json.Unmarshal([]byte(tc.GetArguments()), &args); err != nil || args == nil {
+			args = ollama.ToolCallFunctionArguments{}
+		}
+		calls[i].Function.Name = tc.GetName()
+		calls[i].Function.Arguments = args
+	}
+	return calls
+}

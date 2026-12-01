@@ -4,6 +4,7 @@ import { TopBar } from "../top-bar/top-bar.jsx"
 import { DynamicAuroraBackground } from "../aurora/dynamic-aurora-background.jsx"
 import { DynamicParticles } from "../aurora/dynamic-particles.jsx"
 import { LayoutProvider, useLayout } from "../../hooks/use-layout.jsx"
+import { TOP_BAR_HEIGHT } from "../../constants/sidebar.js"
 
 function AppLayoutInner() {
   const { sidebarOpen, toggleSidebar } = useLayout()
@@ -18,7 +19,8 @@ function AppLayoutInner() {
         sx={{
           position: "relative",
           height: "100%",
-          pt: "64px",
+          boxSizing: "border-box",
+          pt: `${TOP_BAR_HEIGHT}px`,
           overflow: "auto",
         }}
       >

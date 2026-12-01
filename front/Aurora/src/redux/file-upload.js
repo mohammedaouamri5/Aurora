@@ -12,7 +12,7 @@ export const UploadFile = async (__file, __meta_Data) => {
     const token = localStorage.getItem("token"); 
 
     const Response = await axios.post(
-      `${url}/RAG/upload-file`,
+      `${url}/api/v1/files/upload`,
       FormDataObj,
       {
         headers: {

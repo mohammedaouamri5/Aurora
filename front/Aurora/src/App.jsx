@@ -1,16 +1,19 @@
 import { useEffect } from "react";
 import Conversation from "./pages/conversation";
 import RAG from "./pages/rag";
-import { connectToMessagesWS, connectToTitelsWS } from "./redux/wsActions";
+import Settings from "./pages/settings";
+import Agent from "./pages/agent";
+import WorkflowTrace from "./pages/workflow-trace";
+import Skills from "./pages/skills";
+import SkillAdd from "./pages/skill-add";
+import { connectToMessagesWS, connectToTitlesWS } from "./redux/wsActions";
 import { Routes, Route, Navigate } from "react-router-dom";
 import { useDispatch, useSelector } from "react-redux";
 import { ThemeProvider } from "./hooks/use-theme.jsx";
-import { autoLogout, isTokenExpired } from "./redux/authSlice";
+import { autoLogout, isTokenExpired, refreshSession } from "./redux/authSlice";
 import PortectedRoutes from "./utils/PortectedRoutes";
 import Login from "./components/auth/Login";
 import Signup from "./components/auth/Signup";
-import { fetchVitals } from "./redux/signsSlice";
-import Unauthorized from "./components/layout/Unauthorized";
 import { AppLayout } from "./components/layout/AppLayout";
 
 function App() {
@@ -23,19 +26,19 @@ function App() {
     (state) => state.websocketTitles.connected
   );
 
+  const { accessToken } = useSelector((state) => state.auth);
+
   useEffect(() => {
-    if (!websocketMessagesconnected) {
+    if (accessToken && !websocketMessagesconnected) {
       dispatch(connectToMessagesWS());
     }
-  }, [dispatch, websocketMessagesconnected]);
+  }, [dispatch, websocketMessagesconnected, accessToken]);
 
   useEffect(() => {
-    if (!websocketTitlesconnected) {
-      dispatch(connectToTitelsWS());
+    if (accessToken && !websocketTitlesconnected) {
+      dispatch(connectToTitlesWS());
     }
-  }, [dispatch, websocketTitlesconnected]);
-
-  const { accessToken } = useSelector((state) => state.auth);
+  }, [dispatch, websocketTitlesconnected, accessToken]);
 
   useEffect(() => {
     if (accessToken) {
@@ -48,9 +51,10 @@ function App() {
     }
   }, [dispatch, accessToken]);
 
+  // Keep the stored profile (notably voice/provider) in sync with the DB.
   useEffect(() => {
-    dispatch(fetchVitals());
-  }, [dispatch]);
+    if (accessToken) dispatch(refreshSession());
+  }, [dispatch, accessToken]);
 
   return (
     <ThemeProvider>
@@ -58,7 +62,6 @@ function App() {
         {/* Public routes */}
         <Route path="/login" element={<Login />} />
         <Route path="/signup" element={<Signup />} />
-        <Route path="/unauthorized" element={<Unauthorized />} />
         <Route path="/" element={<Navigate to="/conversation" replace />} />
 
         {/* Protected routes with shared layout */}
@@ -66,6 +69,14 @@ function App() {
           <Route element={<AppLayout />}>
             <Route path="/conversation" element={<Conversation />} />
             <Route path="/rag" element={<RAG />} />
+            <Route path="/settings" element={<Settings />} />
+            <Route path="/agent" element={<Agent />} />
+            {/* The breakdown of one run: everything the agent did, in order.
+                Nested under /agent so the studio stays the entry point and the
+                back button has somewhere to return to. */}
+            <Route path="/agent/:workflowId/trace" element={<WorkflowTrace />} />
+            <Route path="/skills" element={<Skills />} />
+            <Route path="/skills/add" element={<SkillAdd />} />
           </Route>
         </Route>
       </Routes>

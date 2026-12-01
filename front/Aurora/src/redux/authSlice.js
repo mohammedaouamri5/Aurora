@@ -1,60 +1,8 @@
 import { createSlice, createAsyncThunk } from "@reduxjs/toolkit";
-import axios from "axios";
+import axios from "../utils/api";
 import { jwtDecode } from "jwt-decode"; // Corrected import, it's a default export
 
 const url = import.meta.env.VITE_BACK_END_URL;
-
-// Define permissions for each role
-const PERMISSIONS = {
-  Doctor: [
-    "see Patients list",
-    "see Patient details",
-    "see recent Patient Records",
-    "see All Patient Records",
-    "see recent Patient Records details",
-    "see all patient records details",
-    "download Patient records",
-    "see All Appointment list",
-    "see today Appointment list",
-    "add new Appointment",
-    "modify Appointments",
-    "cancel Appointments",
-    "start Appointments",
-    "end Appointments",
-    "see Rapports",
-    "see Office",
-  ],
-  nurse: [
-    "see Patients list",
-    "see Patient details",
-    "see recent Patient Records",
-    "see recent Patient Records details",
-    "see today Appointment list",
-    "see Rapports",
-  ],
-  admin: [
-    "see Patients list",
-    "add Patient",
-    "modify Patient details",
-    "remove Patient",
-    "see Patient details",
-    "see All Patient Records",
-    "download Patient records",
-    "see All Appointment list",
-    "add new Appointment",
-    "modify Appointments",
-    "delete Appointments",
-    "cancel Appointments",
-    "start Appointments",
-    "end Appointments",
-    "see Rapports",
-    "see Services",
-    "add Service",
-    "delete Service",
-    "modify Service",
-    "see Calender",
-  ],
-};
 
 // Utility function to check if the token is expired
 export function isTokenExpired(token) {
@@ -71,23 +19,22 @@ export const login = createAsyncThunk(
   "auth/login",
   async ({ email, password }, { rejectWithValue }) => {
     try {
-      const res = await axios.post(`${url}/auth/login`, { email, password });
+      const res = await axios.post(`${url}/api/auth/login`, { email, password });
       const token = res.data.token;
+      const refreshToken = res.data.refreshToken;
       const decodedToken = jwtDecode(token);
       let user = decodedToken.User;
 
-      // Assign permissions based on role
-      user.permissions = PERMISSIONS[user.TypeName] || [];
-
       localStorage.setItem("token", token);
+      if (refreshToken) localStorage.setItem("refreshToken", refreshToken);
       localStorage.setItem("user", JSON.stringify(user));
 
       return { user, token };
     } catch (err) {
       return rejectWithValue(
-        err.response && err.response.status === 401
-          ? "Invalid email or password, please try again"
-          : "Something went wrong"
+        err.response?.data?.message ||
+          err.response?.data?.error ||
+          "Something went wrong"
       );
     }
   }
@@ -97,25 +44,67 @@ export const signup = createAsyncThunk(
   "auth/signup",
   async ({ Email, Password, Name, TypeID }, { rejectWithValue }) => {
     try {
-      const res = await axios.post(`${url}/auth/register`, {
-        Email,
-        Password,
-        Name,
-        TypeID,
+      await axios.post(`${url}/api/auth/register`, {
+        email: Email,
+        password: Password,
+        name: Name,
+      });
+
+      const res = await axios.post(`${url}/api/auth/login`, {
+        email: Email,
+        password: Password,
       });
       const token = res.data.token;
+      const refreshToken = res.data.refreshToken;
       const decodedToken = jwtDecode(token);
       let user = decodedToken.User;
 
-      // Assign permissions based on role
-      user.permissions = PERMISSIONS[user.TypeName] || [];
+      if (!user) {
+        return rejectWithValue(
+          "Registration succeeded but the session could not be created"
+        );
+      }
 
       localStorage.setItem("token", token);
+      if (refreshToken) localStorage.setItem("refreshToken", refreshToken);
       localStorage.setItem("user", JSON.stringify(user));
 
       return { user, token };
     } catch (err) {
-      return rejectWithValue(err.response.data.error || "Something went wrong");
+      return rejectWithValue(
+        err.response?.data?.error ||
+          err.response?.data?.message ||
+          "Something went wrong"
+      );
+    }
+  }
+);
+
+// refreshSession re-fetches the profile (voice, provider, name) from the
+// gateway so a stored token keeps the user record up to date without a
+// re-login. On 401 it hands over to logout handling upstream.
+export const refreshSession = createAsyncThunk(
+  "auth/refreshSession",
+  async (_, { getState, rejectWithValue }) => {
+    const { accessToken } = getState().auth;
+    if (!accessToken) return rejectWithValue("no token");
+
+    try {
+      const res = await axios.get(`${url}/api/auth/me`,
+        localStorage.getItem("token")
+          ? { headers: { Authorization: localStorage.getItem("token") } }
+          : undefined
+      );
+      const user = {
+        ...res.data,
+        UserID: res.data.UserID,
+      };
+      localStorage.setItem("user", JSON.stringify(user));
+      return user;
+    } catch (err) {
+      return rejectWithValue(
+        err.response?.data?.error || "Could not refresh the session"
+      );
     }
   }
 );
@@ -137,6 +126,7 @@ const authSlice = createSlice({
       state.error = null;
 
       localStorage.removeItem("token");
+      localStorage.removeItem("refreshToken");
       localStorage.removeItem("user");
     },
     autoLogout: (state) => {
@@ -146,6 +136,7 @@ const authSlice = createSlice({
       state.error = "Session expired, please log in again";
 
       localStorage.removeItem("token");
+      localStorage.removeItem("refreshToken");
       localStorage.removeItem("user");
     },
   },
@@ -160,7 +151,6 @@ const authSlice = createSlice({
         state.accessToken = action.payload.token;
         state.isAuthenticated = true;
         state.error = null;
-        window.location.href = "/conversation";
       })
       .addCase(login.rejected, (state, action) => {
         state.authStatus = "failed";
@@ -178,6 +168,17 @@ const authSlice = createSlice({
       })
       .addCase(signup.rejected, (state, action) => {
         state.authStatus = "failed";
+        state.error = action.payload;
+      })
+      .addCase(refreshSession.pending, (state) => {
+        state.authStatus = "loading";
+      })
+      .addCase(refreshSession.fulfilled, (state, action) => {
+        state.authStatus = "succeeded";
+        state.user = action.payload;
+        state.error = null;
+      })
+      .addCase(refreshSession.rejected, (state, action) => {
         state.error = action.payload;
       });
   },

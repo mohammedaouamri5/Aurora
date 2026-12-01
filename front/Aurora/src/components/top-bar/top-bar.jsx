@@ -6,13 +6,25 @@ import {
   Settings as SettingsIcon,
   Notifications as NotificationsIcon,
   Help as HelpIcon,
+  AutoAwesome as AutoAwesomeIcon,
+  Extension as ExtensionIcon,
 } from "@mui/icons-material"
+import { useNavigate } from "react-router-dom"
 import { DynamicGlassPanel } from "../aurora/dynamic-glass-panel.jsx"
 import { ThemeSelector } from "../theme/theme-selector.jsx"
 import { useTheme } from "../../hooks/use-theme"
 
 export function TopBar({ sidebarOpen, onToggleSidebar }) {
   const { theme } = useTheme()
+  const navigate = useNavigate()
+
+  const iconButtons = [
+    { Icon: AutoAwesomeIcon, onClick: () => navigate("/agent") },
+    { Icon: ExtensionIcon, onClick: () => navigate("/skills") },
+    { Icon: HelpIcon, onClick: () => {} },
+    { Icon: NotificationsIcon, onClick: () => {} },
+    { Icon: SettingsIcon, onClick: () => navigate("/settings") },
+  ]
 
   return (
     <AppBar
@@ -64,9 +76,10 @@ export function TopBar({ sidebarOpen, onToggleSidebar }) {
           <Box sx={{ display: "flex", alignItems: "center", gap: 1 }}>
             <ThemeSelector />
 
-            {[HelpIcon, NotificationsIcon, SettingsIcon].map((Icon, index) => (
+            {iconButtons.map(({ Icon, onClick }, index) => (
               <IconButton
                 key={index}
+                onClick={onClick}
                 sx={{
                   color: theme.TEXT_SECONDARY,
                   "&:hover": {

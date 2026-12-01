@@ -1,0 +1,28 @@
+[build-system]
+requires = ["setuptools>=68.0", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "aurora-stt"
+version = "0.1.0"
+description = "Aurora STT gRPC service (whisper)"
+requires-python = ">=3.10"
+dependencies = [
+    "aurora-shared",
+    "grpcio>=1.60.0",
+    "grpcio-health-checking>=1.60.0",
+    "grpcio-reflection>=1.60.0",
+    "httpx>=0.27.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=7.0",
+]
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["stt_service*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

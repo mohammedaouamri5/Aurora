@@ -1,0 +1,28 @@
+[build-system]
+requires = ["setuptools>=68.0", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "aurora-memory"
+version = "0.1.0"
+description = "Aurora memory gRPC service (shell: Qdrant-backed store/search)"
+requires-python = ">=3.10"
+dependencies = [
+    "aurora-shared",
+    "grpcio>=1.60.0",
+    "grpcio-health-checking>=1.60.0",
+    "grpcio-reflection>=1.60.0",
+    "qdrant-client>=1.12",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=7.0",
+]
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["memory_service*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
